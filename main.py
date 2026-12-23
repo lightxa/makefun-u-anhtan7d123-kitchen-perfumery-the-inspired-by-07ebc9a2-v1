@@ -1,98 +1,72 @@
 #!/usr/bin/env python3
-"""Deterministic entry writer: DIY fragrance inspired by Santal 33.
-
-Stdlib only. Builds the formula from weighed parts, checks that the
-grams and the dilution add up, validates the 1..1000 character gate,
-and writes the entry text to output/entry.txt (and /output/entry.txt
-when that directory is writable).
-"""
+"""Deterministic DIY fragrance entry generator (stdlib only)."""
+from decimal import Decimal
 from pathlib import Path
 
-# Concentrate, grams as supplied (neat oils/absolutes/aromachemicals).
-TOP = [
-    ("cardamom EO", 0.35),
-    ("linalool", 0.45),
-    ("violet leaf abs.", 0.05),
-]
-HEART = [
-    ("Hedione", 0.85),
-    ("Iso E Super", 1.70),
-    ("orris butter", 0.15),
-    ("cypriol EO", 0.15),
-]
-BASE = [
-    ("sandalwood EO", 2.75),
-    ("Javanol", 0.55),
-    ("Virginia cedar EO", 1.35),
-    ("ambroxan", 0.45),
-    ("ethylene brassylate", 0.85),
-    ("labdanum abs.", 0.30),
-    ("rectified birch tar", 0.05),
+TITLE = "Kitchen Perfumery: Dry Sandalwood, Inspired By"
+
+# Concentrate formula, grams. Must total exactly 10.00 g.
+INGREDIENTS = [
+    ("sandalwood accord", Decimal("2.80")),
+    ("cedarwood", Decimal("1.50")),
+    ("ambroxan type amber", Decimal("1.20")),
+    ("leather accord", Decimal("0.90")),
+    ("iris/orris accord", Decimal("0.80")),
+    ("clean musk", Decimal("0.80")),
+    ("dry papyrus accord", Decimal("0.60")),
+    ("cardamom", Decimal("0.50")),
+    ("violet leaf accord", Decimal("0.40")),
+    ("benzyl benzoate", Decimal("0.50")),
 ]
 
-CONCENTRATE_G = 10.00
-DILUTION = 0.18  # 18% w/w finished spray
-FINISHED_G = 10.00
+CONCENTRATE_TOTAL = Decimal("10.00")
+USED_CONCENTRATE = Decimal("9.00")
+ALCOHOL = Decimal("41.00")
+BATCH_TOTAL = Decimal("50.00")
+DILUTION_PERCENT = Decimal("18")
 
 
-def fmt(parts):
-    return ", ".join(f"{name} {grams:.2f}" for name, grams in parts)
-
-
-def build_entry():
-    top_g = round(sum(g for _, g in TOP), 2)
-    heart_g = round(sum(g for _, g in HEART), 2)
-    base_g = round(sum(g for _, g in BASE), 2)
-    total = round(top_g + heart_g + base_g, 2)
-    assert total == CONCENTRATE_G, total
-    concentrate_used = round(FINISHED_G * DILUTION, 2)
-    alcohol_g = round(FINISHED_G - concentrate_used, 2)
-    assert concentrate_used == 1.80 and alcohol_g == 8.20
+def build_entry() -> str:
+    total = sum((grams for _, grams in INGREDIENTS), Decimal("0"))
+    assert total == CONCENTRATE_TOTAL, f"concentrate sums to {total}, not 10.00"
+    assert USED_CONCENTRATE + ALCOHOL == BATCH_TOTAL
+    assert USED_CONCENTRATE / BATCH_TOTAL * 100 == DILUTION_PERCENT
 
     lines = [
-        "Kitchen Santal, inspired by Santal 33 (not the branded product)",
-        f"Concentrate {CONCENTRATE_G:.2f} g, weighed to 0.01 g:",
-        f"Top ({top_g:.2f} g): {fmt(TOP)}.",
-        f"Heart ({heart_g:.2f} g): {fmt(HEART)}.",
-        f"Base ({base_g:.2f} g): {fmt(BASE)}.",
-        "Sandalwood/Javanol lead; cedar/Iso E dry it; cardamom/violet "
-        "lift; orris softens; cypriol/labdanum/birch trace: smoke/leather.",
-        "Mix base, heart, top in amber vial; stir till solids dissolve "
-        "(warm bath if needed). Rest 7 days dark.",
-        f"Dilute 18% w/w: {concentrate_used:.2f} g concentrate + "
-        f"{alcohol_g:.2f} g perfumer's alcohol (95% ethanol) = "
-        f"{FINISHED_G:.2f} g. Macerate 3-4 weeks dark, shake daily week "
-        "1, rest, decant to spray vial.",
-        "Safety: obey supplier SDS/IFRA leave-on limits (lowest governs). "
-        "Patch-test diluted spray on inner forearm 24-48 h; stop if "
-        "red/itchy. Avoid eyes, broken skin, children, flame.",
+        TITLE,
+        "An original home blend in a dry sandalwood style, inspired by, not a branded copy.",
+        "Concentrate, weigh in grams (10.00 g total):",
     ]
-    return "\n".join(lines) + "\n"
+    lines += [f"{name} {grams:.2f} g" for name, grams in INGREDIENTS]
+    lines += [
+        "Method: tare scale, add heaviest first, stir 2 min, rest sealed 48 hours.",
+        "Dilute 18%: 9.00 g concentrate + 41.00 g perfumer alcohol = 50.00 g.",
+        "Macerate 14 days dark and cool, shake gently daily, then rest 2 days.",
+        "Filter only if cloudy. Bottle, label date and allergens.",
+        "Safety: check each supplier IFRA limit first. Patch test inner elbow, wait 24 h, stop if irritation. Avoid eyes, broken skin, flames; keep from children.",
+        "Wear: 2 sprays, dry woods and leather first, soft iris musk later.",
+    ]
+    entry = "\n".join(lines) + "\n"
+    encoded = entry.encode("utf-8")
+    assert 1 <= len(entry) <= 1000, f"entry is {len(entry)} chars"
+    assert entry.encode("utf-8").decode("utf-8") == entry
+    assert len(encoded) >= len(entry)
+    return entry
 
 
-def validate(text):
-    assert text.strip(), "entry is only white space"
-    assert 1 <= len(text) <= 1000, f"gate length failed: {len(text)}"
-    text.encode("utf-8")
-    for needle in ("Top (", "Heart (", "Base (", "18%", "Macerate",
-                   "Patch-test", "inspired by Santal 33"):
-        assert needle in text, f"missing: {needle}"
-
-
-def main():
+def main() -> None:
     entry = build_entry()
-    validate(entry)
-    local = Path(__file__).resolve().parent / "output" / "entry.txt"
-    local.parent.mkdir(parents=True, exist_ok=True)
-    local.write_text(entry, encoding="utf-8")
+    out = Path(__file__).resolve().parent / "output" / "entry.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(entry, encoding="utf-8")
     try:
-        root_out = Path("/output")
-        root_out.mkdir(parents=True, exist_ok=True)
-        (root_out / "entry.txt").write_text(entry, encoding="utf-8")
+        root_out = Path("/output/entry.txt")
+        root_out.parent.mkdir(parents=True, exist_ok=True)
+        root_out.write_text(entry, encoding="utf-8")
     except OSError:
         pass
     print(entry, end="")
-    print(f"[{len(entry)} characters]")
+    print(f"chars={len(entry)}")
 
 
 if __name__ == "__main__":
